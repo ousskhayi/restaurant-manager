@@ -25,71 +25,182 @@ const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><rect x="
 
 /* ---------- Public pages ---------- */
 
-export function homePage({ demoToken }) {
+const lcFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+
+// Menu data for the client scripts, safe to inline in a <script> tag.
+function menuJson(categories) {
+  const items = {};
+  for (const c of categories) {
+    for (const it of c.items) {
+      items[it.id] = { id: it.id, name: it.name, description: it.description || '', price: it.price, available: it.available, category: c.name, images: it.images };
+    }
+  }
+  return `<script type="application/json" id="menuData">${JSON.stringify({ items }).replace(/</g, '\\u003c')}</script>`;
+}
+
+function dishRow(it, mode) {
+  const cover = it.images[0];
+  return `
+    <li class="dish${it.available ? '' : ' is-out'}${cover ? ' has-thumb' : ''}" id="dish-${it.id}" data-id="${it.id}" data-name="${h(it.name)}" data-price="${it.price}">
+      <button type="button" class="dish-open" aria-label="${h(it.name)}, see photos and details">
+        ${cover ? `<img class="dish-thumb" src="${h(cover.url)}" alt="" loading="lazy" decoding="async" onerror="this.closest('.dish').classList.remove('has-thumb');this.remove()">` : ''}
+        <span class="dish-text">
+          <span class="dish-name">${h(it.name)}</span>
+          ${it.description ? `<span class="dish-desc">${h(it.description)}</span>` : ''}
+          ${it.images.length > 1 ? `<span class="dish-photos">${it.images.length} photos</span>` : ''}
+        </span>
+      </button>
+      <div class="dish-side">
+        <span class="price">${it.price}</span>
+        ${!it.available ? '<span class="out">Sold out today</span>' : mode === 'table' ? `<div class="stepper" data-qty="0">
+          <button type="button" class="step step--minus" aria-label="Remove one ${h(it.name)}">&minus;</button>
+          <output aria-live="polite">0</output>
+          <button type="button" class="step step--plus" aria-label="Add one ${h(it.name)}">+</button>
+        </div>` : ''}
+      </div>
+    </li>`;
+}
+
+function menuSections(categories, mode) {
+  return categories.map((c) => `
+<section class="cat" id="cat-${c.id}">
+  <h2>${h(c.name)}</h2>
+  <ul class="dishes">${c.items.map((it) => dishRow(it, mode)).join('')}</ul>
+</section>`).join('');
+}
+
+const catNav = (categories) => `<nav class="cats" aria-label="Menu sections">${categories.map((c) => `<a href="#cat-${c.id}">${h(c.name)}</a>`).join('')}</nav>`;
+
+const dishDialog = () => `
+<dialog class="sheet dish-sheet" id="dish" aria-labelledby="dishName">
+  <button type="button" class="sheet-x" data-close aria-label="Close">&times;</button>
+  <div class="dish-media" hidden>
+    <div class="slides" tabindex="0" aria-label="Photos of this dish"></div>
+    <button type="button" class="slide-nav slide-nav--prev" aria-label="Previous photo">&lsaquo;</button>
+    <button type="button" class="slide-nav slide-nav--next" aria-label="Next photo">&rsaquo;</button>
+    <div class="dots" role="tablist" aria-label="Choose a photo"></div>
+    <a class="credit" target="_blank" rel="noopener">Photo credit</a>
+  </div>
+  <div class="dish-band" aria-hidden="true"></div>
+  <div class="sheet-inner">
+    <p class="dish-cat"></p>
+    <h2 id="dishName" class="dish-title"></h2>
+    <p class="dish-price-lg"></p>
+    <p class="dish-desc-lg"></p>
+    <p class="out dish-out" hidden>Sold out today. Ask your waiter what we suggest instead.</p>
+    <div class="dish-buy">
+      <div class="stepper stepper--lg" data-qty="1">
+        <button type="button" class="step step--minus" aria-label="One less">&minus;</button>
+        <output aria-live="polite">1</output>
+        <button type="button" class="step step--plus" aria-label="One more">+</button>
+      </div>
+      <button type="button" class="btn btn--primary dish-cta">Add to order</button>
+    </div>
+  </div>
+</dialog>`;
+
+export function homePage({ categories, popular, tables, hero }) {
+  const zones = [...new Set(tables.map((t) => t.zone))];
   return page({
-    title: RESTAURANT.name,
+    title: `${RESTAURANT.name} | Moroccan kitchen in Casablanca`,
     bodyClass: 'home',
+    scripts: ['/js/dish.js', '/js/home.js'],
     body: `
-<header class="plaque-head">
-  <div class="zellige" aria-hidden="true"></div>
-  <div class="plaque">
-    <p class="plaque-rest">Restaurant manager</p>
-    <h1 class="plaque-code plaque-code--wide">${h(RESTAURANT.name)}</h1>
-    <p class="plaque-where">${h(RESTAURANT.address)}</p>
-  </div>
+<header class="site-head">
+  <a class="brand brand--ink" href="/">${STAR}<span>${h(RESTAURANT.name)}</span></a>
+  <nav class="site-nav" aria-label="Site">
+    <a href="#menu">Menu</a>
+    <a href="#visit">Visit us</a>
+    <a href="/login">Staff</a>
+  </nav>
 </header>
-<main class="home-main">
-  <p class="lede">Guests scan the code on their table, order from their phone, and the order lands on the board of the waiter covering that table.</p>
-  <div class="home-actions">
-    <a class="btn btn--primary" href="/t/${h(demoToken)}">Open a table menu</a>
-    <a class="btn" href="/login">Staff sign in</a>
+
+<section class="hero">
+  <div class="hero-text">
+    <h1 class="hero-title">Slow-cooked tagines, warm khobz and mint tea poured from high.</h1>
+    <p class="hero-lede">Moroccan home cooking in the centre of Casablanca. Sit at any table, scan its code and order from your phone. Your waiter brings everything over.</p>
+    <div class="hero-actions">
+      <a class="btn btn--primary btn--lg" href="#menu">See the menu</a>
+      <button type="button" class="btn btn--lg" data-pick-table>Order at my table</button>
+    </div>
+    <dl class="hero-facts">
+      <div><dt>Open</dt><dd>Every day, 12:00 to 23:30</dd></div>
+      <div><dt>Find us</dt><dd>${h(RESTAURANT.address)}</dd></div>
+    </dl>
   </div>
-  <p class="fine">Demo restaurant with sample data. Prices in Moroccan dirhams.</p>
-</main>`,
+  <figure class="hero-arch">
+    <div class="arch-tiles" aria-hidden="true"></div>
+    <div class="arch-frame"><img src="${h(hero.url)}" alt="Moroccan dishes served on a table" fetchpriority="high"></div>
+    <figcaption><a href="${h(hero.credit)}" target="_blank" rel="noopener">Photo: Wikimedia Commons</a></figcaption>
+  </figure>
+</section>
+
+${popular.length ? `
+<section class="popular" aria-labelledby="popTitle">
+  <h2 id="popTitle" class="h-section">Most ordered this week</h2>
+  <ul class="pop-list">
+    ${popular.map((it) => `
+    <li><button type="button" class="pop-card" data-open="${it.id}">
+      ${it.images[0] ? `<img src="${h(it.images[0].url)}" alt="" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'pop-tile'}))">` : '<span class="pop-tile"></span>'}
+      <span class="pop-name">${h(it.name)}</span>
+      <span class="pop-meta">${h(it.category)}<b>${it.price} MAD</b></span>
+    </button></li>`).join('')}
+  </ul>
+</section>` : ''}
+
+<div id="menu" class="menu-anchor"></div>
+${catNav(categories)}
+<main class="menu menu--home">
+  <p class="menu-hint">Tap a dish for photos and details. To order, choose your table or scan the code on it.</p>
+  ${menuSections(categories, 'home')}
+</main>
+
+<footer class="site-foot" id="visit">
+  <div class="zellige-strip" aria-hidden="true"></div>
+  <div class="foot-grid">
+    <div><h2>${h(RESTAURANT.name)}</h2><p>${h(RESTAURANT.address)}</p><p><a href="tel:${h(RESTAURANT.phone.replace(/\s/g, ''))}">${h(RESTAURANT.phone)}</a></p></div>
+    <div><h3>Opening hours</h3><p>Lunch 12:00 to 15:30</p><p>Dinner 19:00 to 23:30</p><p>Every day, terrace when the weather allows</p></div>
+    <div><h3>Working here?</h3><p><a href="/login">Staff sign in</a></p></div>
+  </div>
+</footer>
+
+${dishDialog()}
+<dialog class="sheet" id="tablePick" aria-labelledby="pickTitle">
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <h2 id="pickTitle">Which table are you at?</h2>
+      <button type="button" class="link" data-close>Cancel</button>
+    </div>
+    <p class="muted pick-hint">The code is on the card on your table. Scanning it opens the same menu.</p>
+    ${zones.map((z) => `
+    <h3 class="pick-zone">${h(z)}</h3>
+    <div class="pick-grid">
+      ${tables.filter((t) => t.zone === z).map((t) => `<a class="pick" href="/t/${h(t.token)}"><b>${h(t.code)}</b><small>${h(t.description || '')}</small></a>`).join('')}
+    </div>`).join('')}
+  </div>
+</dialog>
+${menuJson(categories)}`,
   });
 }
 
 export function guestMenuPage({ table, categories }) {
-  const nav = categories.map((c) => `<a href="#cat-${c.id}">${h(c.name)}</a>`).join('');
-  const sections = categories.map((c) => `
-<section class="cat" id="cat-${c.id}">
-  <h2>${h(c.name)}</h2>
-  <ul class="dishes">
-    ${c.items.map((it) => `
-    <li class="dish${it.available ? '' : ' is-out'}" data-id="${it.id}" data-name="${h(it.name)}" data-price="${it.price}">
-      <div class="dish-text">
-        <h3>${h(it.name)}</h3>
-        ${it.description ? `<p>${h(it.description)}</p>` : ''}
-      </div>
-      <div class="dish-side">
-        <span class="price">${it.price}</span>
-        ${it.available ? `<div class="stepper" data-qty="0">
-          <button type="button" class="step step--minus" aria-label="Remove one ${h(it.name)}">&minus;</button>
-          <output aria-live="polite">0</output>
-          <button type="button" class="step step--plus" aria-label="Add one ${h(it.name)}">+</button>
-        </div>` : '<span class="out">Sold out today</span>'}
-      </div>
-    </li>`).join('')}
-  </ul>
-</section>`).join('');
-
   return page({
     title: `Table ${table.code} | ${RESTAURANT.name}`,
     bodyClass: 'guest',
-    scripts: ['/js/guest.js'],
+    scripts: ['/js/dish.js', '/js/guest.js'],
     body: `
 <header class="plaque-head">
   <div class="zellige" aria-hidden="true"></div>
   <div class="plaque">
-    <p class="plaque-rest">${h(RESTAURANT.name)}</p>
+    <p class="plaque-rest"><a href="/">${h(RESTAURANT.name)}</a></p>
     <h1 class="plaque-code"><span class="plaque-label">Table</span> ${h(table.code)}</h1>
     <p class="plaque-where"><strong>${h(table.zone)}</strong>${table.description ? `, ${h(lcFirst(table.description))}` : ''}</p>
   </div>
 </header>
-<nav class="cats" aria-label="Menu sections">${nav}</nav>
+${catNav(categories)}
 <main class="menu" data-token="${h(table.token)}" data-table="${h(table.code)}">
-  <p class="menu-hint">Prices in dirhams, service included. Choose your dishes, then send the order. Your waiter brings it to the table.</p>
-  ${sections}
+  <p class="menu-hint">Prices in dirhams, service included. Tap a dish for photos, then send the order. Your waiter brings it to the table.</p>
+  ${menuSections(categories, 'table')}
 </main>
 <div class="cartbar" hidden>
   <button type="button" class="cartbar-btn" id="openReview">
@@ -113,11 +224,11 @@ export function guestMenuPage({ table, categories }) {
     <p class="form-error" role="alert" hidden></p>
     <button type="submit" class="btn btn--primary btn--block" id="sendOrder" value="send">Send order to the kitchen</button>
   </form>
-</dialog>`,
+</dialog>
+${dishDialog()}
+${menuJson(categories)}`,
   });
 }
-
-const lcFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 const STEPS = ['new', 'preparing', 'served', 'paid'];
 
@@ -201,7 +312,7 @@ export function loginPage({ agents, error }) {
 }
 
 function staffShell({ me, active, title, body, scripts = [], wide = false }) {
-  const links = [['board', '/staff', 'Board'], ['orders', '/staff/orders', 'Orders'], ['tables', '/staff/tables', 'Tables and QR'], ['team', '/staff/team', 'Team']];
+  const links = [['board', '/staff', 'Board'], ['orders', '/staff/orders', 'Orders'], ['menu', '/staff/menu', 'Menu'], ['tables', '/staff/tables', 'Tables and QR'], ['team', '/staff/team', 'Team']];
   return page({
     title: `${title} | ${RESTAURANT.name}`,
     bodyClass: 'staff',
@@ -288,6 +399,40 @@ export function ordersPage({ me, orders, agents, filters, summary }) {
     </tr>`).join('') || '<tr><td colspan="8" class="empty">Nothing matches these filters. Pick another day or agent.</td></tr>'}
   </tbody>
 </table>`,
+  });
+}
+
+export function menuAdminPage({ me, categories, error }) {
+  return staffShell({
+    me, active: 'menu', title: 'Menu',
+    body: `
+<h1 class="h-page">Menu and photos</h1>
+<p class="muted">Each dish can have any number of photos. The first one is the cover shown in the menu list. Paste an image link to add one.</p>
+${error ? `<p class="form-error" role="alert">${h(error)}</p>` : ''}
+${categories.map((c) => `
+<h2 class="h-sub">${h(c.name)}</h2>
+<ul class="admin-dishes">
+  ${c.items.map((it) => `
+  <li class="admin-dish" id="item-${it.id}">
+    <div class="admin-head">
+      <div><strong>${h(it.name)}</strong> <span class="muted">${it.price} MAD</span>${it.available ? '' : ' <span class="pill pill--cancelled">Sold out</span>'}</div>
+      <form method="post" action="/staff/menu/items/${it.id}/availability"><button class="link">${it.available ? 'Mark sold out' : 'Back on the menu'}</button></form>
+    </div>
+    <ul class="admin-photos">
+      ${it.images.map((g, i) => `
+      <li class="admin-photo">
+        <img src="${h(g.url)}" alt="" loading="lazy" onerror="this.classList.add('is-broken')">
+        ${i === 0 ? '<span class="cover-tag">Cover</span>' : `<form method="post" action="/staff/menu/images/${g.id}/cover"><button class="link">Make cover</button></form>`}
+        <form method="post" action="/staff/menu/images/${g.id}/delete" onsubmit="return confirm('Remove this photo?')"><button class="link link--danger">Remove</button></form>
+      </li>`).join('') || '<li class="admin-nophoto">No photos yet</li>'}
+    </ul>
+    <form class="admin-add" method="post" action="/staff/menu/items/${it.id}/images">
+      <label class="field field--grow"><span class="sr-only">Image link for ${h(it.name)}</span>
+        <input type="url" name="url" placeholder="https://... image link" required></label>
+      <button class="btn">Add photo</button>
+    </form>
+  </li>`).join('')}
+</ul>`).join('')}`,
   });
 }
 

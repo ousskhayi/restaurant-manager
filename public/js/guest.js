@@ -43,7 +43,21 @@
     if (!n && dialog.open) dialog.close();
   }
 
+  const rowFor = (id) => document.querySelector(`.dish[data-id="${id}"]`);
+
   menu.addEventListener('click', (e) => {
+    const opener = e.target.closest('.dish-open');
+    if (opener) {
+      const li = opener.closest('.dish');
+      const inCart = cart.get(li.dataset.id)?.qty || 0;
+      window.DishSheet.open(li.dataset.id, {
+        qty: inCart || 1,
+        allowZero: inCart > 0,
+        label: (q, it) => (inCart ? (q ? `Update order, ${fmt(q * it.price)}` : 'Remove from order') : `Add to order, ${fmt(q * it.price)}`),
+        onConfirm: (it, q) => setQty(rowFor(it.id), q),
+      });
+      return;
+    }
     const btn = e.target.closest('.step');
     if (!btn) return;
     const li = btn.closest('.dish');
@@ -81,6 +95,17 @@
       sendBtn.textContent = 'Send order to the kitchen';
     }
   });
+
+  // Coming from the home page with a dish already chosen.
+  const params = new URLSearchParams(location.search);
+  if (params.has('add')) {
+    const li = rowFor(params.get('add'));
+    if (li && li.querySelector('.stepper')) {
+      setQty(li, Number(params.get('qty')) || 1);
+      li.scrollIntoView({ block: 'center' });
+    }
+    history.replaceState(null, '', location.pathname);
+  }
 
   // Highlight the section in view.
   const links = new Map([...document.querySelectorAll('.cats a')].map((a) => [a.getAttribute('href').slice(1), a]));

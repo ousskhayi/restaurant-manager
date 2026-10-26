@@ -68,3 +68,12 @@ create table if not exists order_items (
 create index if not exists orders_created_idx on orders(created_at);
 create index if not exists orders_status_idx on orders(status);
 create index if not exists order_items_order_idx on order_items(order_id);
+
+create table if not exists item_images (
+  id serial primary key,
+  item_id int not null references items(id) on delete cascade,
+  url text not null,
+  credit_url text,
+  position int not null default 0
+);
+create index if not exists item_images_item_idx on item_images(item_id, position);

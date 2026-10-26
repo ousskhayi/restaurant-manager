@@ -79,6 +79,39 @@ const NOTES = [
   'Two plates for sharing', 'Birthday, a candle if possible', 'Less spicy', 'Separate bills',
 ];
 
+// Photos from Wikimedia Commons (free licences, credited on each photo). Dishes left out have no photo on purpose.
+const COMMONS = (file) => ({
+  url: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=960`,
+  credit: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}`,
+});
+const IMAGES = {
+  'Harira': ['Harira.JPG', 'Harira vegetarisch.jpg'],
+  'Zaalouk': ['Zaalouk-01.JPG', 'Zaalook.jpg'],
+  'Briouates kefta': ['Briouat (cropped).jpg'],
+  'Chicken, preserved lemon and olives': ['Tajine poulet olives.jpg', 'Tajine Djaj zitoune maroc.jpg'],
+  'Lamb with prunes and almonds': ['Moroccan tagine.jpg', 'Moroccan food tagine.jpg'],
+  'Kefta with eggs': ['Tajine kefta (8348397161).jpg'],
+  'Seasonal vegetables': ['Vegetable Tagine.jpg'],
+  'Couscous with seven vegetables': ['Moroccan cuisine-Couscous with vegetables.jpg', 'Couscous marocain avec des legumes.jpg', 'Couscous of Fes.JPG'],
+  'Couscous tfaya': ['Moroccan cuscus, from Casablanca, September 2018.jpg'],
+  'Mixed brochettes': ['Brochettes braise2.jpg'],
+  'Chicken pastilla': ['Pastilla au poulet et amandes.jpg', 'Pastilla marocaine recouverte de sucre glace.jpg'],
+  'Chebakia and sellou': ['Chebakia.jpg'],
+  'Mint tea, small pot': ['Moroccan Mint Tea - 1.jpg', 'Moroccan tea glasses.jpg'],
+  'Fresh orange juice': ['Orange juice 1.jpg'],
+};
+export const HERO_IMAGE = COMMONS('Moroccan traditional dishes.jpg');
+
+async function seedImages(db) {
+  const { rows } = await db.query('select id, name from items');
+  for (const it of rows) {
+    for (const [pos, file] of (IMAGES[it.name] || []).entries()) {
+      const c = COMMONS(file);
+      await db.query('insert into item_images (item_id, url, credit_url, position) values ($1,$2,$3,$4)', [it.id, c.url, c.credit, pos]);
+    }
+  }
+}
+
 function rng(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -86,14 +119,17 @@ function rng(seed) {
 
 export async function resetDemo() {
   const db = await getDb();
-  await db.exec('truncate order_items, orders, items, categories, dining_tables, shifts, agents restart identity cascade');
+  await db.exec('truncate item_images, order_items, orders, items, categories, dining_tables, shifts, agents restart identity cascade');
   await seed(db);
 }
 
 export async function seedIfEmpty() {
   const db = await getDb();
   const { rows } = await db.query('select count(*)::int as n from agents');
-  if (rows[0].n === 0) await seed(db);
+  if (rows[0].n === 0) return seed(db);
+  // Databases seeded before photos existed get them once.
+  const imgs = await db.query('select count(*)::int as n from item_images');
+  if (imgs.rows[0].n === 0) await seedImages(db);
 }
 
 async function seed(db) {
@@ -128,6 +164,7 @@ async function seed(db) {
       items.push({ id: r.rows[0].id, name, price, drink: cat === 'Drinks' });
     }
   }
+  await seedImages(db);
   await seedOrders(db, tables, items, shifts);
 }
 

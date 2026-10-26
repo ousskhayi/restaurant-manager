@@ -1,7 +1,7 @@
 import express from 'express';
 import QRCode from 'qrcode';
 import { getDb } from './db.js';
-import { seedIfEmpty, resetDemo } from './seed.js';
+import { seedIfEmpty, resetDemo, HERO_IMAGE } from './seed.js';
 import {
   checkPin, sign, unsign, shiftFor, localParts, fmtTime, TZ, NEXT_STATUS, STATUSES, STATUS_LABEL, ACTION_LABEL,
 } from './lib.js';
@@ -71,22 +71,39 @@ async function orderLines(orderIds) {
 
 const qrSvg = (url) => QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#14211C', light: '#0000' } });
 
+async function loadMenu() {
+  const cats = (await db.query('select * from categories order by position, id')).rows;
+  const items = (await db.query('select * from items order by position, id')).rows;
+  const imgs = (await db.query('select id, item_id, url, credit_url from item_images order by item_id, position, id')).rows;
+  for (const it of items) it.images = imgs.filter((g) => g.item_id === it.id).map((g) => ({ id: g.id, url: g.url, credit: g.credit_url }));
+  return cats.map((c) => ({ ...c, items: items.filter((i) => i.category_id === c.id) })).filter((c) => c.items.length);
+}
+
+// Dishes ordered most in the last 7 days, photographed ones first.
+async function popularItems(categories, limit = 6) {
+  const { rows } = await db.query(
+    `select oi.item_id, sum(oi.qty)::int as n from order_items oi join orders o on o.id = oi.order_id
+      where o.status <> 'cancelled' and o.created_at > now() - interval '7 days' and oi.item_id is not null
+      group by oi.item_id order by n desc limit 20`);
+  const byId = new Map(categories.flatMap((c) => c.items.map((i) => [i.id, { ...i, category: c.name }])));
+  const ranked = rows.map((r) => byId.get(r.item_id)).filter((i) => i && i.available);
+  return [...ranked.filter((i) => i.images.length), ...ranked.filter((i) => !i.images.length)].slice(0, limit);
+}
+
 /* ---------- public ---------- */
 
 app.get('/healthz', (req, res) => res.type('text').send('ok'));
 
 app.get('/', wrap(async (req, res) => {
-  const { rows } = await db.query('select token from dining_tables order by position limit 1');
-  res.send(V.homePage({ demoToken: rows[0]?.token || '' }));
+  const categories = await loadMenu();
+  const tables = (await db.query('select code, zone, description, token from dining_tables order by position')).rows;
+  res.send(V.homePage({ categories, popular: await popularItems(categories), tables, hero: HERO_IMAGE }));
 }));
 
 app.get('/t/:token', wrap(async (req, res) => {
   const table = await tableByToken(req.params.token);
   if (!table) return res.status(404).send(V.notFoundPage('This table code is not valid. Ask your waiter for help.'));
-  const cats = (await db.query('select * from categories order by position, id')).rows;
-  const items = (await db.query('select * from items order by position, id')).rows;
-  const categories = cats.map((c) => ({ ...c, items: items.filter((i) => i.category_id === c.id) })).filter((c) => c.items.length);
-  res.send(V.guestMenuPage({ table, categories }));
+  res.send(V.guestMenuPage({ table, categories: await loadMenu() }));
 }));
 
 app.post('/api/t/:token/orders', wrap(async (req, res) => {
@@ -276,6 +293,44 @@ app.get('/staff/team', wrap(async (req, res) => {
     onNow: zones.map((z) => ({ zone: z, agent: shiftFor(shifts, z)?.agent_name })),
     nowLabel: `at ${localParts().hhmm}`,
   }));
+}));
+
+/* ---------- menu and photos ---------- */
+
+app.get('/staff/menu', wrap(async (req, res) => {
+  res.send(V.menuAdminPage({ me: req.me, categories: await loadMenu(), error: req.query.error }));
+}));
+
+const backTo = (res, itemId, error) => res.redirect(`/staff/menu${error ? `?error=${encodeURIComponent(error)}` : ''}#item-${itemId}`);
+
+app.post('/staff/menu/items/:id/images', wrap(async (req, res) => {
+  const itemId = Number(req.params.id);
+  let url;
+  try { url = new URL(String(req.body.url || '').trim()); } catch { url = null; }
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.href.length > 600) {
+    return backTo(res, itemId, 'Paste a full image link starting with https://');
+  }
+  const { rows } = await db.query('select coalesce(max(position), -1)::int + 1 as pos from item_images where item_id = $1', [itemId]);
+  await db.query('insert into item_images (item_id, url, position) values ($1,$2,$3)', [itemId, url.href, rows[0].pos]);
+  backTo(res, itemId);
+}));
+
+app.post('/staff/menu/images/:id/cover', wrap(async (req, res) => {
+  const { rows } = await db.query('select item_id from item_images where id = $1', [Number(req.params.id)]);
+  if (!rows[0]) return res.redirect('/staff/menu');
+  await db.query(`update item_images set position = (select coalesce(min(position), 0) - 1 from item_images where item_id = $1) where id = $2`,
+    [rows[0].item_id, Number(req.params.id)]);
+  backTo(res, rows[0].item_id);
+}));
+
+app.post('/staff/menu/images/:id/delete', wrap(async (req, res) => {
+  const { rows } = await db.query('delete from item_images where id = $1 returning item_id', [Number(req.params.id)]);
+  rows[0] ? backTo(res, rows[0].item_id) : res.redirect('/staff/menu');
+}));
+
+app.post('/staff/menu/items/:id/availability', wrap(async (req, res) => {
+  await db.query('update items set available = not available where id = $1', [Number(req.params.id)]);
+  backTo(res, Number(req.params.id));
 }));
 
 app.post('/staff/demo/reset', wrap(async (req, res) => {

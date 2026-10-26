@@ -10,6 +10,8 @@ Live demo: https://restaurant.oussama-khayi.com (sample restaurant "Riad Zellij"
 - Staff sign in with a 4-digit PIN at `/login`. Board: New, Preparing, Served, then Paid. Unassigned orders go to whoever moves them first.
 - Print an 80 mm bill or kitchen ticket from any order. Print A4 table cards with QR codes from Tables and QR.
 - Orders page: filter by day, agent, status, with takings per agent.
+- Dishes have 0 to many photos (`item_images`). Tap a dish to open a sheet with a photo slider, description, price and an add-to-order button. Staff manage photos and sold-out dishes on the Menu page. Demo photos are hotlinked from Wikimedia Commons with credit links.
+- Home page: hero, most ordered dishes this week, the full menu, and a table picker so guests can order without scanning.
 
 Demo PINs: Salma (manager) 1111, Youssef 2222, Imane 3333, Hamza 4444, Karim 5555. A manager can reset demo data from the Team page.
 
