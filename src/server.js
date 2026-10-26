@@ -6,6 +6,7 @@ import {
   checkPin, sign, unsign, shiftFor, localParts, fmtTime, TZ, NEXT_STATUS, STATUSES, STATUS_LABEL, ACTION_LABEL,
 } from './lib.js';
 import * as V from './views.js';
+import { publicDir } from './assets.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -19,7 +20,16 @@ app.set('trust proxy', true);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
-app.use(express.static(new URL('../public', import.meta.url).pathname, { maxAge: '1h' }));
+// Hashed asset URLs never change content, so they can be cached forever; anything else only briefly.
+app.use((req, res, next) => {
+  if ((req.method === 'GET' || req.method === 'HEAD') && /\.(css|js|svg|woff2)$/.test(req.path)) {
+    res.setHeader('Cache-Control', req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+  }
+  next();
+});
+app.use(express.static(publicDir, { cacheControl: false }));
+// HTML pages always revalidate, so a deploy shows up right away.
+app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-cache'); next(); });
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 

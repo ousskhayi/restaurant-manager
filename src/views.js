@@ -1,3 +1,4 @@
+import { asset } from './assets.js';
 import { h, mad, fmtTime, fmtDate, fmtDateTime, RESTAURANT, STATUS_LABEL, ACTION_LABEL } from './lib.js';
 
 const FONTS = '<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>';
@@ -10,13 +11,13 @@ export function page({ title, body, bodyClass = '', scripts = [] }) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E4D3C">
 <title>${h(title)}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${asset('/favicon.svg')}" type="image/svg+xml">
 ${FONTS}
-<link rel="stylesheet" href="/css/app.css?v=3">
+<link rel="stylesheet" href="${asset('/css/app.css')}">
 </head>
 <body class="${bodyClass}">
 ${body}
-${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
+${scripts.map((s) => `<script src="${asset(s)}" defer></script>`).join('\n')}
 </body>
 </html>`;
 }
